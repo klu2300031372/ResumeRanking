@@ -1,0 +1,235 @@
+{
+  "entities": {
+    "AdminMarker": {
+      "title": "AdminMarker",
+      "description": "Marker document granting verified administrator privileges to a user UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "maxLength": 200 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "createdAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account profile containing PII (email, phone) strictly accessible by owner or admin.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 200 },
+        "role": { "type": "string", "enum": ["student", "admin"] },
+        "registrationId": { "type": "string", "maxLength": 48 },
+        "specializationId": { "type": "string", "maxLength": 64 },
+        "department": { "type": "string", "maxLength": 120 },
+        "yearOfStudy": { "type": "string", "maxLength": 32 },
+        "phone": { "type": "string", "maxLength": 32 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "name", "email", "role", "createdAt", "updatedAt"]
+    },
+    "StudentSummary": {
+      "title": "StudentSummary",
+      "description": "Non-PII academic summary for student cohort listing and ranking views.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "registrationId": { "type": "string", "maxLength": 48 },
+        "specializationId": { "type": "string", "maxLength": 64 },
+        "specializationName": { "type": "string", "maxLength": 120 },
+        "department": { "type": "string", "maxLength": 120 },
+        "yearOfStudy": { "type": "string", "maxLength": 32 },
+        "latestScore": { "type": "number" },
+        "performanceCategory": {
+          "type": "string",
+          "enum": ["Exceptional", "Strong", "Developing", "Needs Improvement", "Unassessed"]
+        },
+        "topSkills": { "type": "array" },
+        "analysisCount": { "type": "number" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "registrationId",
+        "specializationId",
+        "specializationName",
+        "latestScore",
+        "performanceCategory",
+        "analysisCount",
+        "updatedAt"
+      ]
+    },
+    "Specialization": {
+      "title": "Specialization",
+      "description": "Academic specialization definition with skill requirements and scoring configuration.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "code": { "type": "string", "minLength": 2, "maxLength": 16 },
+        "name": { "type": "string", "minLength": 3, "maxLength": 120 },
+        "shortName": { "type": "string", "minLength": 2, "maxLength": 40 },
+        "description": { "type": "string", "maxLength": 600 },
+        "coreSkills": { "type": "array" },
+        "preferredSkills": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "code", "name", "shortName", "description", "coreSkills", "preferredSkills", "updatedAt"]
+    },
+    "EvaluationCriteria": {
+      "title": "EvaluationCriteria",
+      "description": "Global configurable weighted scoring criteria summing to 100.",
+      "type": "object",
+      "properties": {
+        "technicalSkills": { "type": "number" },
+        "projects": { "type": "number" },
+        "academics": { "type": "number" },
+        "internships": { "type": "number" },
+        "certifications": { "type": "number" },
+        "achievements": { "type": "number" },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "technicalSkills",
+        "projects",
+        "academics",
+        "internships",
+        "certifications",
+        "achievements",
+        "updatedAt"
+      ]
+    },
+    "ResumeAnalysis": {
+      "title": "ResumeAnalysis",
+      "description": "Structured CV analysis result containing extracted sections, specialization match, and weighted scores.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "studentName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "registrationId": { "type": "string", "maxLength": 48 },
+        "specializationId": { "type": "string", "maxLength": 64 },
+        "specializationName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 200 },
+        "fileType": { "type": "string", "maxLength": 32 },
+        "fileSize": { "type": "number" },
+        "extractedTextSnippet": { "type": "string", "maxLength": 4000 },
+        "personalInfo": { "type": "object" },
+        "education": { "type": "array" },
+        "skills": { "type": "array" },
+        "projects": { "type": "array" },
+        "internships": { "type": "array" },
+        "certifications": { "type": "array" },
+        "achievements": { "type": "array" },
+        "detectedSpecialization": { "type": "string", "maxLength": 120 },
+        "matchedCoreSkills": { "type": "array" },
+        "missingCoreSkills": { "type": "array" },
+        "matchedPreferredSkills": { "type": "array" },
+        "skillMatchPercent": { "type": "number" },
+        "scoreBreakdown": { "type": "object" },
+        "weightsUsed": { "type": "object" },
+        "overallScore": { "type": "number" },
+        "performanceCategory": {
+          "type": "string",
+          "enum": ["Exceptional", "Strong", "Developing", "Needs Improvement"]
+        },
+        "semanticSummary": { "type": "string", "maxLength": 1500 },
+        "jobMatchScore": { "type": "number" },
+        "jobMatchNotes": { "type": "string", "maxLength": 1000 },
+        "strengths": { "type": "array" },
+        "suggestions": { "type": "array" },
+        "status": { "type": "string", "enum": ["completed", "reviewed"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "studentName",
+        "registrationId",
+        "specializationId",
+        "specializationName",
+        "fileName",
+        "fileType",
+        "overallScore",
+        "performanceCategory",
+        "scoreBreakdown",
+        "weightsUsed",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CandidateRanking": {
+      "title": "CandidateRanking",
+      "description": "Non-PII candidate ranking entry for specialization-wise and overall leaderboards.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "resumeId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "candidateName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "registrationId": { "type": "string", "maxLength": 48 },
+        "specializationId": { "type": "string", "maxLength": 64 },
+        "specializationName": { "type": "string", "maxLength": 120 },
+        "topSkills": { "type": "array" },
+        "scoreBreakdown": { "type": "object" },
+        "overallScore": { "type": "number" },
+        "skillMatchPercent": { "type": "number" },
+        "performanceCategory": {
+          "type": "string",
+          "enum": ["Exceptional", "Strong", "Developing", "Needs Improvement"]
+        },
+        "analyzedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "resumeId",
+        "candidateName",
+        "registrationId",
+        "specializationId",
+        "specializationName",
+        "overallScore",
+        "performanceCategory",
+        "analyzedAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminMarker" },
+      "description": "Admin role grant documents verified by rules."
+    },
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profiles with PII isolation."
+    },
+    "/students/{uid}": {
+      "schema": { "$ref": "#/entities/StudentSummary" },
+      "description": "Non-PII student academic summaries."
+    },
+    "/specializations/{specId}": {
+      "schema": { "$ref": "#/entities/Specialization" },
+      "description": "Eight academic specializations and their skill requirements."
+    },
+    "/criteria/{criteriaId}": {
+      "schema": { "$ref": "#/entities/EvaluationCriteria" },
+      "description": "Configurable global evaluation weight settings."
+    },
+    "/resumes/{resumeId}": {
+      "schema": { "$ref": "#/entities/ResumeAnalysis" },
+      "description": "Uploaded CV analysis records with extracted skills, education, projects, internships, certifications, and scores."
+    },
+    "/rankings/{rankingId}": {
+      "schema": { "$ref": "#/entities/CandidateRanking" },
+      "description": "Non-PII leaderboard records for specialization-wise and overall rankings."
+    }
+  }
+}

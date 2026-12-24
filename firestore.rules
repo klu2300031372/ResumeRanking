@@ -1,0 +1,381 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------------------------------------------------------
+    // Global Hardened Helpers
+    // ---------------------------------------------------------
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrapAdminEmail() {
+      return isVerified() &&
+        request.auth.token.email == 'ittireddymohankrishnareddy@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        isBootstrapAdminEmail() ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isValidScore(val) {
+      return val is number && val >= 0 && val <= 100;
+    }
+
+    function isValidStringList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || (arr[0] is string && arr[0].size() <= 120));
+    }
+
+    function isValidObjectList(arr, maxLen) {
+      return arr is list && arr.size() <= maxLen && (arr.size() == 0 || arr[0] is map);
+    }
+
+    function isValidWeightsMap(w) {
+      return w is map &&
+        w.keys().hasAll(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements']) &&
+        w.keys().hasOnly(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements']) &&
+        isValidScore(w.technicalSkills) &&
+        isValidScore(w.projects) &&
+        isValidScore(w.academics) &&
+        isValidScore(w.internships) &&
+        isValidScore(w.certifications) &&
+        isValidScore(w.achievements) &&
+        (w.technicalSkills + w.projects + w.academics + w.internships + w.certifications + w.achievements) == 100;
+    }
+
+    function isValidBreakdownMap(b) {
+      return b is map &&
+        b.keys().hasAll(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements']) &&
+        b.keys().hasOnly(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements']) &&
+        isValidScore(b.technicalSkills) &&
+        isValidScore(b.projects) &&
+        isValidScore(b.academics) &&
+        isValidScore(b.internships) &&
+        isValidScore(b.certifications) &&
+        isValidScore(b.achievements);
+    }
+
+    // ---------------------------------------------------------
+    // Validation Blueprints
+    // ---------------------------------------------------------
+    function isValidAdminMarker(data) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt']) &&
+        data.keys().hasOnly(['uid', 'email', 'createdAt']) &&
+        isValidId(data.uid) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'name', 'email', 'role', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'name', 'email', 'role', 'registrationId', 'specializationId', 'department', 'yearOfStudy', 'phone', 'createdAt', 'updatedAt']) &&
+        isValidId(data.uid) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 200 &&
+        data.role in ['student', 'admin'] &&
+        (!('registrationId' in data) || (data.registrationId is string && data.registrationId.size() <= 48)) &&
+        (!('specializationId' in data) || (data.specializationId is string && data.specializationId.size() <= 64)) &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 120)) &&
+        (!('yearOfStudy' in data) || (data.yearOfStudy is string && data.yearOfStudy.size() <= 32)) &&
+        (!('phone' in data) || (data.phone is string && data.phone.size() <= 32)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidStudentSummary(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'registrationId', 'specializationId',
+          'specializationName', 'latestScore', 'performanceCategory',
+          'analysisCount', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerId', 'name', 'registrationId', 'specializationId',
+          'specializationName', 'department', 'yearOfStudy', 'latestScore',
+          'performanceCategory', 'topSkills', 'analysisCount', 'updatedAt'
+        ]) &&
+        isValidId(data.ownerId) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.registrationId is string && data.registrationId.size() <= 48 &&
+        data.specializationId is string && data.specializationId.size() <= 64 &&
+        data.specializationName is string && data.specializationName.size() <= 120 &&
+        (!('department' in data) || (data.department is string && data.department.size() <= 120)) &&
+        (!('yearOfStudy' in data) || (data.yearOfStudy is string && data.yearOfStudy.size() <= 32)) &&
+        isValidScore(data.latestScore) &&
+        data.performanceCategory in ['Exceptional', 'Strong', 'Developing', 'Needs Improvement', 'Unassessed'] &&
+        (!('topSkills' in data) || isValidStringList(data.topSkills, 15)) &&
+        data.analysisCount is number && data.analysisCount >= 0 && data.analysisCount <= 500 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSpecialization(data) {
+      return data.keys().hasAll(['id', 'code', 'name', 'shortName', 'description', 'coreSkills', 'preferredSkills', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'code', 'name', 'shortName', 'description', 'coreSkills', 'preferredSkills', 'updatedAt']) &&
+        isValidId(data.id) &&
+        data.code is string && data.code.size() >= 2 && data.code.size() <= 16 &&
+        data.name is string && data.name.size() >= 3 && data.name.size() <= 120 &&
+        data.shortName is string && data.shortName.size() >= 2 && data.shortName.size() <= 40 &&
+        data.description is string && data.description.size() <= 600 &&
+        isValidStringList(data.coreSkills, 30) &&
+        isValidStringList(data.preferredSkills, 30) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCriteria(data) {
+      return data.keys().hasAll(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements', 'updatedAt']) &&
+        data.keys().hasOnly(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements', 'updatedBy', 'updatedAt']) &&
+        isValidScore(data.technicalSkills) &&
+        isValidScore(data.projects) &&
+        isValidScore(data.academics) &&
+        isValidScore(data.internships) &&
+        isValidScore(data.certifications) &&
+        isValidScore(data.achievements) &&
+        (data.technicalSkills + data.projects + data.academics + data.internships + data.certifications + data.achievements) == 100 &&
+        (!('updatedBy' in data) || (data.updatedBy is string && data.updatedBy.size() <= 128)) &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidResumeAnalysis(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'studentName', 'registrationId', 'specializationId',
+          'specializationName', 'fileName', 'fileType', 'overallScore',
+          'performanceCategory', 'scoreBreakdown', 'weightsUsed', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'studentName', 'registrationId', 'specializationId',
+          'specializationName', 'fileName', 'fileType', 'fileSize',
+          'extractedTextSnippet', 'personalInfo', 'education', 'skills',
+          'projects', 'internships', 'certifications', 'achievements',
+          'detectedSpecialization', 'matchedCoreSkills', 'missingCoreSkills',
+          'matchedPreferredSkills', 'skillMatchPercent', 'scoreBreakdown',
+          'weightsUsed', 'overallScore', 'performanceCategory', 'semanticSummary',
+          'jobMatchScore', 'jobMatchNotes', 'strengths', 'suggestions', 'status',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        data.studentName is string && data.studentName.size() >= 1 && data.studentName.size() <= 120 &&
+        data.registrationId is string && data.registrationId.size() <= 48 &&
+        data.specializationId is string && data.specializationId.size() <= 64 &&
+        data.specializationName is string && data.specializationName.size() <= 120 &&
+        data.fileName is string && data.fileName.size() >= 1 && data.fileName.size() <= 200 &&
+        data.fileType is string && data.fileType.size() <= 32 &&
+        (!('fileSize' in data) || (data.fileSize is number && data.fileSize >= 0 && data.fileSize <= 10485760)) &&
+        (!('extractedTextSnippet' in data) || (data.extractedTextSnippet is string && data.extractedTextSnippet.size() <= 4000)) &&
+        (!('personalInfo' in data) || (data.personalInfo is map && data.personalInfo.size() <= 8)) &&
+        (!('education' in data) || isValidObjectList(data.education, 12)) &&
+        (!('skills' in data) || isValidStringList(data.skills, 60)) &&
+        (!('projects' in data) || isValidObjectList(data.projects, 15)) &&
+        (!('internships' in data) || isValidObjectList(data.internships, 15)) &&
+        (!('certifications' in data) || isValidObjectList(data.certifications, 20)) &&
+        (!('achievements' in data) || isValidStringList(data.achievements, 20)) &&
+        (!('detectedSpecialization' in data) || (data.detectedSpecialization is string && data.detectedSpecialization.size() <= 120)) &&
+        (!('matchedCoreSkills' in data) || isValidStringList(data.matchedCoreSkills, 30)) &&
+        (!('missingCoreSkills' in data) || isValidStringList(data.missingCoreSkills, 30)) &&
+        (!('matchedPreferredSkills' in data) || isValidStringList(data.matchedPreferredSkills, 30)) &&
+        (!('skillMatchPercent' in data) || isValidScore(data.skillMatchPercent)) &&
+        isValidBreakdownMap(data.scoreBreakdown) &&
+        isValidWeightsMap(data.weightsUsed) &&
+        isValidScore(data.overallScore) &&
+        data.performanceCategory in ['Exceptional', 'Strong', 'Developing', 'Needs Improvement'] &&
+        (!('semanticSummary' in data) || (data.semanticSummary is string && data.semanticSummary.size() <= 1500)) &&
+        (!('jobMatchScore' in data) || isValidScore(data.jobMatchScore)) &&
+        (!('jobMatchNotes' in data) || (data.jobMatchNotes is string && data.jobMatchNotes.size() <= 1000)) &&
+        (!('strengths' in data) || isValidStringList(data.strengths, 15)) &&
+        (!('suggestions' in data) || isValidStringList(data.suggestions, 15)) &&
+        data.status in ['completed', 'reviewed'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidRanking(data) {
+      return data.keys().hasAll([
+          'id', 'ownerId', 'resumeId', 'candidateName', 'registrationId',
+          'specializationId', 'specializationName', 'overallScore',
+          'performanceCategory', 'analyzedAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id', 'ownerId', 'resumeId', 'candidateName', 'registrationId',
+          'specializationId', 'specializationName', 'topSkills', 'scoreBreakdown',
+          'overallScore', 'skillMatchPercent', 'performanceCategory',
+          'analyzedAt', 'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.ownerId) &&
+        isValidId(data.resumeId) &&
+        data.candidateName is string && data.candidateName.size() >= 1 && data.candidateName.size() <= 120 &&
+        data.registrationId is string && data.registrationId.size() <= 48 &&
+        data.specializationId is string && data.specializationId.size() <= 64 &&
+        data.specializationName is string && data.specializationName.size() <= 120 &&
+        (!('topSkills' in data) || isValidStringList(data.topSkills, 12)) &&
+        (!('scoreBreakdown' in data) || isValidBreakdownMap(data.scoreBreakdown)) &&
+        isValidScore(data.overallScore) &&
+        (!('skillMatchPercent' in data) || isValidScore(data.skillMatchPercent)) &&
+        data.performanceCategory in ['Exceptional', 'Strong', 'Developing', 'Needs Improvement'] &&
+        data.analyzedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // ---------------------------------------------------------
+    // Collection Rules
+    // ---------------------------------------------------------
+
+    // Admin Markers (strictly managed by existing admins)
+    match /admins/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(uid) && isValidAdminMarker(incoming()) && incoming().uid == uid && incoming().createdAt == request.time;
+      allow update: if false;
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // User Profiles (PII isolated: email & phone readable strictly by owner or admin)
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (isOwner(uid) || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isVerified() && isValidId(uid) && isOwner(uid) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == request.auth.uid &&
+        incoming().email == request.auth.token.email &&
+        (incoming().role == 'student' || isBootstrapAdminEmail()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) &&
+        isValidUserProfile(incoming()) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isOwner(uid) &&
+            incoming().role == existing().role &&
+            incoming().email == existing().email &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'registrationId', 'specializationId', 'department', 'yearOfStudy', 'phone', 'updatedAt'])) ||
+          (isAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'registrationId', 'specializationId', 'department', 'yearOfStudy', 'phone', 'updatedAt']))
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Non-PII Student Summaries (safe for signed-in cohort display)
+    match /students/{uid} {
+      allow get: if isValidId(uid) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.ownerId is string;
+      allow create: if isVerified() && isValidId(uid) &&
+        isValidStudentSummary(incoming()) &&
+        (incoming().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(uid) &&
+        isValidStudentSummary(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().updatedAt == request.time && (
+          (isOwner(existing().ownerId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name', 'registrationId', 'specializationId', 'specializationName',
+              'department', 'yearOfStudy', 'latestScore', 'performanceCategory',
+              'topSkills', 'analysisCount', 'updatedAt'
+            ])) ||
+          isAdmin()
+        );
+      allow delete: if isAdmin() && isValidId(uid);
+    }
+
+    // Academic Specializations (admin-managed catalog)
+    match /specializations/{specId} {
+      allow get: if isValidId(specId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.id is string;
+      allow create: if isAdmin() && isValidId(specId) && isValidSpecialization(incoming()) &&
+        incoming().id == specId && incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(specId) && isValidSpecialization(incoming()) &&
+        incoming().id == existing().id && incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['code', 'name', 'shortName', 'description', 'coreSkills', 'preferredSkills', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(specId);
+    }
+
+    // Global Evaluation Criteria (weights summing to 100)
+    match /criteria/{criteriaId} {
+      allow get: if isValidId(criteriaId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.technicalSkills is number;
+      allow create: if isAdmin() && isValidId(criteriaId) && isValidCriteria(incoming()) &&
+        incoming().updatedAt == request.time;
+      allow update: if isAdmin() && isValidId(criteriaId) && isValidCriteria(incoming()) &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['technicalSkills', 'projects', 'academics', 'internships', 'certifications', 'achievements', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Resume Analysis Records (strictly owner or admin)
+    match /resumes/{resumeId} {
+      allow get: if isValidId(resumeId) && isSignedIn() && (isOwner(existing().ownerId) || isAdmin());
+      allow list: if isSignedIn() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(resumeId) &&
+        isValidResumeAnalysis(incoming()) &&
+        incoming().id == resumeId &&
+        (incoming().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(resumeId) &&
+        isValidResumeAnalysis(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+        );
+      allow delete: if isVerified() && isValidId(resumeId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+
+    // Non-PII Candidate Rankings Leaderboard
+    match /rankings/{rankingId} {
+      allow get: if isValidId(rankingId) && isSignedIn();
+      allow list: if isSignedIn() && resource.data.ownerId is string;
+      allow create: if isVerified() && isValidId(rankingId) &&
+        isValidRanking(incoming()) &&
+        incoming().id == rankingId &&
+        (incoming().ownerId == request.auth.uid || isAdmin()) &&
+        incoming().analyzedAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerified() && isValidId(rankingId) &&
+        isValidRanking(incoming()) &&
+        incoming().id == existing().id &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().resumeId == existing().resumeId &&
+        incoming().analyzedAt == existing().analyzedAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'candidateName', 'registrationId', 'specializationId', 'specializationName',
+          'topSkills', 'scoreBreakdown', 'overallScore', 'skillMatchPercent',
+          'performanceCategory', 'updatedAt'
+        ]) && (
+          isOwner(existing().ownerId) || isAdmin()
+        );
+      allow delete: if isVerified() && isValidId(rankingId) && (isOwner(existing().ownerId) || isAdmin());
+    }
+  }
+}
